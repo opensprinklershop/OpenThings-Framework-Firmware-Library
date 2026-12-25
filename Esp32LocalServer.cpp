@@ -126,20 +126,21 @@ bool WiFiSecureServer::setupSSLContext() {
   mbedtls_ssl_conf_authmode(&sslConf, MBEDTLS_SSL_VERIFY_NONE);
   
   // ==========================================================================
-  // Supported groups/curves — ordered by performance for TLS 1.3 key exchange.
-  // x25519 is fastest (~25% faster than P-256 ECDHE) and preferred by all
-  // modern TLS 1.3 clients. Without x25519, clients send a P-256 key share
-  // or trigger HelloRetryRequest (extra round trip = ~100ms penalty).
-  // P-256 is needed because our server certificate uses a P-256 ECDSA key.
+  // Supported groups/curves. The ESP32-C5 has an ECC accelerator for the NIST
+  // curves only; X25519 runs in software. Measured full TLS 1.3 handshake on the
+  // C5: P-256 88 ms, X25519 263 ms (median 91 / 427 ms); resumed 60 / 238 ms.
+  // mbedTLS accepts the first client key share it supports, whatever the order
+  // here, and browsers offer an X25519 share. So X25519 is left out: the client
+  // is asked for a P-256 share (HelloRetryRequest), one LAN round trip.
+  // Every TLS client supports P-256, the server certificate uses it as well.
   // ==========================================================================
   static const uint16_t supported_groups[] = {
-    MBEDTLS_SSL_IANA_TLS_GROUP_X25519,     // Fastest for TLS 1.3 key exchange
     MBEDTLS_SSL_IANA_TLS_GROUP_SECP256R1,  // P-256 — HW accel, matches our cert
     MBEDTLS_SSL_IANA_TLS_GROUP_SECP384R1,  // P-384 — HW accel, fallback
     MBEDTLS_SSL_IANA_TLS_GROUP_NONE
   };
   mbedtls_ssl_conf_groups(&sslConf, supported_groups);
-  OTF_DEBUG("Configured groups: x25519, secp256r1, secp384r1\n");
+  OTF_DEBUG("Configured groups: secp256r1, secp384r1\n");
   
   // ==========================================================================
   // Session Tickets — CRITICAL for HTTPS performance!
